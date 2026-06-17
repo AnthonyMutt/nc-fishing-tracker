@@ -1,0 +1,1776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NC Freshwater Fish Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --water-deep:#0b1d33; --water:#11304f; --card:#15273d; --card-edge:#2a4a6b;
+    --text:#e8f0f8; --dim:#8fa8c0;
+    --anthony:#e85d4a; --joey:#3da5e8; --connor:#4ec46a; --sharpe:#b06ae8;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:linear-gradient(180deg,var(--water-deep) 0%,var(--water) 60%,#0d2440 100%);
+    min-height:100vh; color:var(--text);
+    font-family:'Press Start 2P', monospace;
+    padding-bottom:60px;
+  }
+  /* every button gets a quick, satisfying "press" like a normal website */
+  button{ transition:transform .15s ease, box-shadow .15s ease,
+          background-color .15s ease, border-color .15s ease, color .15s ease; }
+  button:active{ transform:translateY(2px); }
+  header{ text-align:center; padding:34px 16px 10px; }
+  h1{ font-size:clamp(14px,3.4vw,26px); line-height:1.6; color:#ffd76a;
+      text-shadow:3px 3px 0 #00000055; }
+  .sub{ font-size:clamp(8px,1.6vw,11px); color:var(--dim); margin-top:10px; line-height:1.8;}
+  .waves{ font-size:14px; letter-spacing:6px; color:#3d6a96; margin-top:8px;}
+
+  /* angler tabs */
+  .anglers{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; padding:22px 14px 6px;}
+  .angler-tab{
+    font-family:inherit; font-size:10px; color:var(--text);
+    background:var(--card); border:3px solid var(--card-edge);
+    padding:12px 14px; cursor:pointer; min-width:150px; position:relative;
+  }
+  .angler-tab .nm{ display:block; margin-bottom:8px;}
+  .angler-tab .ct{ font-size:8px; color:var(--dim);}
+  .angler-tab.active{ border-color:var(--ac); box-shadow:0 0 0 3px var(--ac) inset, 4px 4px 0 #00000066; background:#1b3350;}
+  .angler-tab .bar{ height:6px; background:#0a1828; margin-top:8px; border:1px solid #000; display:block;}
+  .angler-tab .bar i{ display:block; height:100%; background:var(--ac); transition:width .3s;}
+  .trophy{ position:absolute; top:-12px; right:-8px; font-size:16px; filter:drop-shadow(2px 2px 0 #000);}
+
+  .toolbar{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; padding:14px;}
+  .toolbar button{
+    font-family:inherit; font-size:8px; color:var(--dim); background:transparent;
+    border:2px solid var(--card-edge); padding:8px 12px; cursor:pointer;
+  }
+  .toolbar button.on{ color:#ffd76a; border-color:#ffd76a;}
+  .toolbar button.danger:hover{ color:#e85d4a; border-color:#e85d4a;}
+
+  /* ===== crew tabs & invites ===== */
+  .angler-tab .you{ font-size:7px; color:#0b1d33; background:var(--ac);
+    padding:2px 4px; margin-left:6px; vertical-align:middle; }
+  .crew-crown{ position:absolute; top:-12px; left:-6px; font-size:14px; filter:drop-shadow(2px 2px 0 #000); }
+  .invite-tab{
+    font-family:inherit; font-size:9px; color:#4ec46a; background:transparent;
+    border:3px dashed #2a5a3a; padding:12px 14px; cursor:pointer; min-width:150px;
+    line-height:1.7;
+  }
+  .invite-tab:hover{ color:#7ce8a0; border-color:#4ec46a; }
+  .leave-crew{
+    font-family:inherit; font-size:7px; color:var(--dim); background:transparent;
+    border:2px solid var(--card-edge); padding:10px 12px; cursor:pointer; line-height:1.6;
+  }
+  .leave-crew:hover{ color:#e85d4a; border-color:#e85d4a; }
+  #viewBanner{
+    display:none; max-width:1200px; margin:6px auto 0; padding:10px 16px;
+    text-align:center; font-size:8px; line-height:1.9; color:#0b1d33;
+    background:var(--ac,#3da5e8); border:3px solid #000;
+  }
+  #viewBanner.show{ display:block; }
+  /* invite modal fields */
+  .modal input.crewin, .modal textarea.crewin{
+    font-family:inherit; font-size:11px; color:var(--text); width:100%;
+    background:#0a1828; border:2px solid var(--card-edge); padding:13px 12px; margin-top:6px;
+  }
+  .modal input.crewin:focus, .modal textarea.crewin:focus{ outline:none; border-color:#ffd76a; }
+  .modal button.go{
+    font-family:inherit; font-size:11px; color:#0b1d33; background:#4ec46a;
+    border:3px solid #000; padding:14px; width:100%; margin-top:16px; cursor:pointer;
+    box-shadow:3px 3px 0 #0008; line-height:1.5;
+  }
+  .modal button.go:hover{ background:#74e090; }
+  .modal button.go:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 #0008; }
+  .crew-msg{ font-size:8px; line-height:1.9; margin-top:14px; min-height:14px; }
+  .crew-msg.err{ color:#ff7a68; }
+  .crew-msg.ok{ color:#5fd47e; }
+
+  /* ===== top-right: mailbox + friends ===== */
+  #topRight{
+    display:none; position:fixed; top:10px; right:10px; z-index:40; gap:8px;
+  }
+  #topRight.show{ display:flex; }
+  #topRight button{
+    position:relative; font-family:inherit; font-size:15px; line-height:1;
+    background:var(--card); color:var(--text); border:3px solid var(--card-edge);
+    width:42px; height:42px; cursor:pointer; box-shadow:2px 2px 0 #0008;
+  }
+  #topRight button:hover{ border-color:#ffd76a; }
+  #topRight button:active{ transform:translate(2px,2px); box-shadow:0 0 0 #0008; }
+  #mailBadge{
+    display:none; position:absolute; top:-7px; right:-7px; min-width:16px; height:16px;
+    padding:0 3px; font-size:8px; line-height:16px; color:#0b1d33; background:#e85d4a;
+    border:2px solid #000; border-radius:9px;
+  }
+  /* invite + friend rows inside the modals */
+  .invite-row, .friend-row{
+    display:flex; align-items:center; gap:10px; text-align:left;
+    background:#0a1828; border:2px solid var(--card-edge); padding:11px 12px; margin-top:10px;
+  }
+  .ir-txt{ flex:1; font-size:8px; line-height:1.8; color:var(--text); }
+  .ir-txt b{ color:#ffd76a; }
+  .ir-btns{ display:flex; flex-direction:column; gap:6px; }
+  .ir-acc, .ir-dec{
+    font-family:inherit; font-size:7px; border:2px solid #000; padding:6px 8px; cursor:pointer;
+  }
+  .ir-acc{ background:#4ec46a; color:#0b1d33; }
+  .ir-acc:hover{ background:#74e090; }
+  .ir-dec{ background:transparent; color:var(--dim); border-color:var(--card-edge); }
+  .ir-dec:hover{ color:#e85d4a; border-color:#e85d4a; }
+  .fr-dot{ width:12px; height:12px; flex:0 0 auto; border:1px solid #000; }
+  .fr-nm{ flex:1; font-size:9px; color:var(--text); }
+  .fr-ct{ font-size:8px; color:var(--dim); }
+
+  /* ===== living backdrop ===== */
+  #siteBg{
+    position:fixed; inset:0; width:100vw; height:100vh; z-index:-1;
+    opacity:.55; pointer-events:none; image-rendering:pixelated;
+  }
+
+  /* ===== search + sort ===== */
+  .searchbar{
+    display:flex; gap:8px; justify-content:center; flex-wrap:wrap;
+    max-width:680px; margin:0 auto; padding:0 14px 4px;
+  }
+  .searchbar input, .searchbar select{
+    font-family:inherit; font-size:8px; color:var(--text); background:#0a1828;
+    border:2px solid var(--card-edge); padding:10px 12px;
+  }
+  .searchbar input{ flex:1; min-width:160px; }
+  .searchbar input:focus, .searchbar select:focus{ outline:none; border-color:#ffd76a; }
+  .searchbar select{ cursor:pointer; color:var(--dim); }
+
+  /* ===== progress / stats banner ===== */
+  #statsBar{
+    max-width:760px; margin:10px auto 0; padding:0 16px; display:none;
+  }
+  #statsBar.show{ display:block; }
+  .stats-box{
+    background:var(--card); border:3px solid var(--card-edge); padding:14px 16px;
+    box-shadow:4px 4px 0 #00000040;
+  }
+  .stats-top{ display:flex; justify-content:space-between; align-items:baseline;
+    gap:10px; flex-wrap:wrap; font-size:8px; color:var(--dim); line-height:1.8; }
+  .stats-top b{ color:#ffd76a; font-size:11px; }
+  .stats-pct{ color:var(--ac,#3da5e8) !important; font-size:13px !important; }
+  .stats-track{ height:12px; background:#0a1828; border:2px solid #000; margin:10px 0 4px; }
+  .stats-track i{ display:block; height:100%; background:var(--ac,#3da5e8); transition:width .4s; }
+  .stats-cats{ display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:10px; }
+  .stats-cat{ font-size:7px; color:var(--dim); line-height:1.7; }
+  .stats-cat b{ color:var(--text); }
+  .stats-done{ color:#5fd47e !important; }
+
+  /* ===== catch-details modal ===== */
+  .dlabel{ display:block; text-align:left; font-size:7px; color:var(--dim);
+    margin:14px 0 2px; line-height:1.6; }
+  .modal textarea.crewin{ resize:vertical; line-height:1.7; }
+  .card-log{ font-size:6px; color:#5fd47e; line-height:1.7; margin-top:6px; min-height:10px; }
+  .log-btn{
+    font-family:inherit; font-size:7px; color:#5fd47e; background:transparent;
+    border:2px solid #2a5a3a; padding:5px 8px; cursor:pointer; margin-left:8px;
+  }
+  .log-btn:hover{ border-color:#5fd47e; background:#10241a; }
+
+  /* ===== toast ===== */
+  #toast{
+    position:fixed; left:50%; bottom:74px; transform:translateX(-50%) translateY(20px);
+    background:#15273d; border:3px solid #ffd76a; color:var(--text); font-size:8px;
+    line-height:1.7; padding:12px 16px; max-width:90vw; text-align:center; z-index:90;
+    box-shadow:4px 4px 0 #000a; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s;
+  }
+  #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* ===== back to top ===== */
+  #toTop{
+    position:fixed; right:10px; bottom:64px; z-index:40; display:none;
+    font-family:inherit; font-size:11px; color:var(--text); background:var(--card);
+    border:3px solid var(--card-edge); width:42px; height:42px; cursor:pointer;
+    box-shadow:2px 2px 0 #0008;
+  }
+  #toTop.show{ display:block; }
+  #toTop:hover{ border-color:#ffd76a; color:#ffd76a; }
+
+  /* ===== confetti ===== */
+  .confetti{ position:fixed; top:-12px; width:8px; height:8px; z-index:95;
+    pointer-events:none; will-change:transform; }
+
+  /* ===== settings ===== */
+  .settings-row{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    background:#0a1828; border:2px solid var(--card-edge); padding:13px 12px; margin-top:16px;
+    font-size:8px; color:var(--dim); text-align:left; line-height:1.6;
+  }
+  .settings-row select{
+    font-family:inherit; font-size:9px; color:var(--text); background:#15273d;
+    border:2px solid var(--card-edge); padding:8px 10px; cursor:pointer;
+  }
+  .settings-row select:focus{ outline:none; border-color:#ffd76a; }
+  .state-badge{ font-size:7px; color:#0b1d33; background:#ffd76a; padding:3px 6px; margin-left:8px; vertical-align:middle; }
+
+  /* fish grid */
+  .grid{
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(195px,1fr));
+    gap:14px; max-width:1200px; margin:10px auto; padding:0 16px;
+  }
+  .section-title{
+    grid-column:1/-1; font-size:12px; color:#ffd76a; padding:18px 0 4px;
+    text-shadow:2px 2px 0 #00000066; text-align:center; line-height:1.8;
+  }
+  .section-title small{ display:block; font-size:7px; color:var(--dim); margin-top:6px;}
+  .fish-card{
+    background:var(--card); border:3px solid var(--card-edge);
+    padding:12px 10px 10px; cursor:pointer; text-align:center; position:relative;
+    transition:transform .08s;
+  }
+  .fish-card:hover{ transform:translate(-2px,-2px); box-shadow:4px 4px 0 #00000066;}
+  .fish-card.caught{ border-color:var(--ac); background:#1b3350;}
+  .fish-card.caught::after{
+    content:"✔ CAUGHT"; position:absolute; top:6px; right:6px;
+    font-size:7px; color:#0b1d33; background:var(--ac); padding:4px 5px;
+  }
+  .fish-card.bonus{ border-style:dashed; }
+  .fish-card canvas{
+    width:160px; max-width:100%; image-rendering:pixelated; image-rendering:crisp-edges;
+    background:linear-gradient(180deg,#1d3b5e,#16304e); border:2px solid #0a1828;
+  }
+  .fish-card .fname{ font-size:9px; line-height:1.7; margin-top:10px; min-height:30px;}
+  .fish-card .hab{ font-size:7px; color:var(--dim); line-height:1.8; min-height:24px; margin-top:4px;}
+  .dots{ display:flex; gap:6px; justify-content:center; margin-top:8px; align-items:center;}
+  .dot{ width:16px; height:16px; font-size:7px; line-height:16px;
+        background:#0a1828; color:#3d5a7a; border:1px solid #000;}
+  .dot.lit{ color:#0b1d33;}
+  .lure-btn{
+    font-family:inherit; font-size:7px; color:#ffd76a; background:transparent;
+    border:2px solid #8a6a20; padding:5px 8px; cursor:pointer; margin-left:8px;
+  }
+  .lure-btn:hover{ border-color:#ffd76a; background:#2a2210;}
+
+  /* tackle graveyard */
+  .shame{ max-width:1000px; margin:50px auto 0; padding:0 16px; text-align:center;}
+  .shame h2{ font-size:13px; color:#e85d4a; text-shadow:2px 2px 0 #00000066; line-height:1.8;}
+  .shame p{ font-size:7px; color:var(--dim); margin:10px 0 18px; line-height:1.9;}
+  .shame-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px;}
+  .shame-card{ background:#241a20; border:3px solid #4a2a30; padding:14px 10px; position:relative;}
+  .shame-card .nm{ font-size:10px; margin-bottom:14px; display:block;}
+  .stat{ display:flex; align-items:center; justify-content:space-between; margin:10px 0; gap:6px;}
+  .stat .lbl{ font-size:7px; color:var(--dim); text-align:left; line-height:1.6;}
+  .stat .val{ font-size:13px; color:#ffd76a; min-width:30px;}
+  .stat button{
+    font-family:inherit; font-size:10px; width:24px; height:24px; cursor:pointer;
+    background:#0a1828; color:var(--text); border:2px solid #4a2a30;
+  }
+  .stat button:hover{ border-color:#e85d4a;}
+  .shame-crown{ position:absolute; top:-12px; right:-6px; font-size:15px; filter:drop-shadow(2px 2px 0 #000);}
+  .shame-tag{ font-size:6px; color:#e85d4a; display:block; margin-top:10px; line-height:1.8; min-height:14px;}
+
+  /* lure modal */
+  .overlay{
+    display:none; position:fixed; inset:0; background:#000000bb; z-index:50;
+    align-items:center; justify-content:center; padding:16px;
+  }
+  .overlay.show{ display:flex;}
+  .modal{
+    background:var(--card); border:4px solid #ffd76a; max-width:430px; width:100%;
+    padding:20px 18px; text-align:center; position:relative; box-shadow:8px 8px 0 #000a;
+    max-height:90vh; overflow-y:auto;
+  }
+  .modal canvas{
+    width:100%; max-width:320px; image-rendering:pixelated; image-rendering:crisp-edges;
+    background:linear-gradient(180deg,#1d3b5e,#16304e); border:3px solid #0a1828;
+  }
+  .modal .mname{ font-size:12px; color:#ffd76a; margin:14px 0 8px; line-height:1.7;}
+  .modal .mhab{ font-size:7px; color:var(--dim); line-height:1.9; margin-bottom:14px;}
+  .modal h3{ font-size:9px; color:var(--text); margin:12px 0 10px; line-height:1.6;}
+  .modal ul{ list-style:none; text-align:left; display:inline-block;}
+  .modal li{ font-size:8px; color:var(--dim); line-height:2.2;}
+  .modal li::before{ content:"» "; color:#ffd76a;}
+  .modal .close{
+    position:absolute; top:8px; right:8px; font-family:inherit; font-size:10px;
+    background:#e85d4a; color:#0b1d33; border:2px solid #000; width:28px; height:28px; cursor:pointer;
+  }
+
+  footer{ text-align:center; font-size:7px; color:#3d6a96; margin-top:50px; line-height:2;}
+
+  /* cloud sync badge */
+  #sync{
+    position:fixed; bottom:10px; right:10px; z-index:40;
+    font-size:7px; padding:7px 10px; border:2px solid #2a4a6b;
+    background:#0a1828; color:var(--dim); line-height:1.6;
+  }
+  #sync.ok{ color:#4ec46a; border-color:#2a5a3a;}
+  #sync.bad{ color:#e8a04a; border-color:#6a4a2a;}
+
+  /* ===== login / signup gate ===== */
+  #authGate{
+    position:fixed; inset:0; z-index:100; overflow:hidden;
+    background:linear-gradient(180deg,var(--water-deep) 0%,var(--water) 60%,#0d2440 100%);
+    display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  #authGate.show{ display:flex; }
+  /* animated pixel underwater scene, drawn behind the box */
+  #authBg{
+    position:absolute; inset:0; width:100%; height:100%; z-index:0;
+    image-rendering:pixelated; image-rendering:crisp-edges;
+  }
+  .auth-box{
+    position:relative; z-index:2;
+    background:var(--card); border:4px solid #ffd76a; box-shadow:8px 8px 0 #000a;
+    width:100%; max-width:400px; padding:30px 24px; text-align:center;
+  }
+  .auth-box h1{ font-size:clamp(14px,3.2vw,20px); line-height:1.8; margin-bottom:10px; }
+  .auth-box .tag{ font-size:8px; color:#a9c2da; line-height:2.2; margin-bottom:24px; }
+  .auth-box label{ display:block; font-size:8px; color:#a9c2da; text-align:left;
+    margin:16px 0 7px; line-height:1.7; letter-spacing:.5px; }
+  .auth-box input{
+    font-family:inherit; font-size:11px; color:var(--text); width:100%;
+    background:#0a1828; border:2px solid var(--card-edge); padding:13px 12px;
+  }
+  .auth-box input:focus{ outline:none; border-color:#ffd76a; }
+  .signup-only{ display:none; }
+  .auth-box.signup .signup-only{ display:block; }
+  .auth-box button.go{
+    font-family:inherit; font-size:12px; color:#0b1d33; background:#ffd76a;
+    border:3px solid #000; padding:15px; width:100%; margin-top:24px; cursor:pointer;
+    box-shadow:3px 3px 0 #0008; line-height:1.5;
+  }
+  .auth-box button.go:hover{ background:#ffe49a; }
+  .auth-box button.go:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 #0008; }
+  .auth-box button.go:disabled{ opacity:.5; cursor:wait; }
+  .auth-switch{
+    font-family:inherit; font-size:8px; color:#5bb6f4; background:none; border:none;
+    cursor:pointer; margin-top:20px; line-height:2; text-decoration:underline;
+  }
+  .auth-msg{ font-size:8px; line-height:2; margin-top:18px; min-height:16px; }
+  .auth-msg.err{ color:#ff7a68; }
+  .auth-msg.ok{ color:#5fd47e; }
+  .auth-waves{ font-size:13px; letter-spacing:5px; color:#3d6a96; margin-top:20px; }
+
+  /* logged-in bar */
+  #userBar{
+    display:none; justify-content:center; align-items:center; gap:12px;
+    flex-wrap:wrap; padding:10px 16px 0; font-size:7px; color:var(--dim);
+  }
+  #userBar.show{ display:flex; }
+  #userBar button{
+    font-family:inherit; font-size:7px; color:var(--dim); background:transparent;
+    border:2px solid var(--card-edge); padding:7px 11px; cursor:pointer;
+  }
+  #userBar button:hover{ color:#e85d4a; border-color:#e85d4a; }
+</style>
+</head>
+<body>
+
+<!-- living underwater backdrop behind the whole app -->
+<canvas id="siteBg"></canvas>
+
+<!-- ===== LOGIN / SIGNUP GATE ===== -->
+<div id="authGate">
+  <canvas id="authBg"></canvas>
+  <div class="auth-box" id="authBox">
+    <h1 id="authTitle">🎣 LOG IN</h1>
+    <div class="tag">Welcome to the NC Fish Tracker.<br>Log in to see your catch list.</div>
+
+    <div class="signup-only">
+      <label for="authUser">USERNAME</label>
+      <input id="authUser" type="text" autocomplete="username" placeholder="anglerbob">
+    </div>
+
+    <label for="authEmail">EMAIL</label>
+    <input id="authEmail" type="email" autocomplete="email" placeholder="you@email.com">
+
+    <div class="signup-only">
+      <label for="authPhone">PHONE <span style="opacity:.55">(OPTIONAL)</span></label>
+      <input id="authPhone" type="tel" autocomplete="tel" placeholder="(919) 555-0123">
+    </div>
+
+    <label for="authPass">PASSWORD</label>
+    <input id="authPass" type="password" autocomplete="current-password" placeholder="••••••••">
+
+    <button class="go" id="authGo">LOG IN</button>
+    <button class="auth-switch" id="authSwitch">New here? Create an account</button>
+
+    <div class="auth-msg" id="authMsg"></div>
+    <div class="auth-waves">~ ~ ~ ~ ~ ~ ~</div>
+  </div>
+</div>
+
+<header>
+  <h1>&gt;&gt; NC FRESHWATER FISH TRACKER &lt;&lt;</h1>
+  <div class="sub">YOUR PERSONAL NC CATCH LOG<br>CATCH 'EM ALL ACROSS NORTH CAROLINA</div>
+  <div class="waves">~ ~ ~ ~ ~ ~ ~ ~ ~</div>
+</header>
+
+<div id="topRight">
+  <button id="mailBtn" title="Invites">📬<span id="mailBadge"></span></button>
+  <button id="friendsBtn" title="Your crew">👥</button>
+  <button id="settingsBtn" title="Settings">⚙️</button>
+</div>
+
+<div id="userBar">
+  <span id="userEmail"></span>
+  <button id="logoutBtn">LOG OUT</button>
+</div>
+
+<div class="anglers" id="anglers"></div>
+
+<div id="viewBanner"></div>
+
+<div class="toolbar">
+  <button data-f="all" class="on">ALL FISH</button>
+  <button data-f="caught">CAUGHT</button>
+  <button data-f="need">STILL NEED</button>
+  <button class="danger" id="resetBtn">RESET MY LIST</button>
+</div>
+
+<div class="searchbar">
+  <input id="searchIn" type="search" autocomplete="off" placeholder="🔍 SEARCH FISH…">
+  <select id="sortIn" title="Sort">
+    <option value="default">SORT: DEFAULT</option>
+    <option value="az">SORT: A–Z</option>
+    <option value="caught">SORT: CAUGHT FIRST</option>
+    <option value="need">SORT: STILL NEED FIRST</option>
+  </select>
+</div>
+
+<div id="statsBar"></div>
+
+<div class="grid" id="grid"></div>
+
+<section class="shame">
+  <h2>💀 THE TACKLE GRAVEYARD 💀</h2>
+  <p>IN LOVING MEMORY OF EVERY LURE DONATED TO A TREE<br>AND EVERY ROD THAT DIDN'T MAKE IT</p>
+  <div class="shame-grid" id="shame"></div>
+</section>
+
+<!-- ===== INVITE A FRIEND ===== -->
+<div class="overlay" id="inviteOverlay">
+  <div class="modal" style="max-width:360px">
+    <button class="close" id="inviteClose">X</button>
+    <div class="mname" style="color:#4ec46a">🤝 INVITE A FRIEND</div>
+    <div class="mhab">Invite up to 8 friends to your crew.<br>Type your friend's exact username — they need a Fish Tracker account first, and they'll get to accept the invite in their mailbox.</div>
+    <input id="inviteUser" class="crewin" type="text" autocomplete="off" placeholder="anglerbob">
+    <button class="go" id="inviteGo">SEND INVITE</button>
+    <div class="crew-msg" id="inviteMsg"></div>
+  </div>
+</div>
+
+<!-- ===== MAILBOX (pending invites) ===== -->
+<div class="overlay" id="mailOverlay">
+  <div class="modal" style="max-width:380px">
+    <button class="close" id="mailClose">X</button>
+    <div class="mname" style="color:#ffd76a">📬 YOUR MAILBOX</div>
+    <div class="mhab">Crew invites waiting for you. Accept to join — you can only be in one crew at a time.</div>
+    <div id="mailList"></div>
+  </div>
+</div>
+
+<!-- ===== FRIENDS / CREW LIST ===== -->
+<div class="overlay" id="friendsOverlay">
+  <div class="modal" style="max-width:380px">
+    <button class="close" id="friendsClose">X</button>
+    <div class="mname" style="color:#3da5e8">👥 YOUR CREW</div>
+    <div class="mhab" id="friendsSub"></div>
+    <div id="friendsList"></div>
+    <button class="go" id="friendsInviteBtn">➕ INVITE A FRIEND</button>
+    <button class="leave-crew" id="friendsLeaveBtn" style="width:100%;margin-top:12px;display:none">🚪 LEAVE CREW</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <button class="close" id="modalClose">X</button>
+    <canvas id="modalCanvas"></canvas>
+    <div class="mname" id="modalName"></div>
+    <div class="mhab" id="modalHab"></div>
+    <h3>🎣 WHAT THEY BITE ON:</h3>
+    <ul id="modalLures"></ul>
+  </div>
+</div>
+
+<footer>NC FRESHWATER SPECIES CHECKLIST &bull; YOUR CATCHES SYNC PRIVATELY TO YOUR ACCOUNT<br>TIGHT LINES 🎣</footer>
+
+<!-- ===== CATCH DETAILS (log date / place / note) ===== -->
+<div class="overlay" id="detailOverlay">
+  <div class="modal" style="max-width:360px">
+    <button class="close" id="detailClose">X</button>
+    <div class="mname" id="detailName" style="color:#5fd47e">🎣 LOG THIS CATCH</div>
+    <div class="mhab">When and where did you get it? (optional)</div>
+    <label class="dlabel">DATE CAUGHT</label>
+    <input id="detailDate" class="crewin" type="date">
+    <label class="dlabel">WHERE</label>
+    <input id="detailWhere" class="crewin" type="text" autocomplete="off" placeholder="Jordan Lake, dock at dawn…">
+    <label class="dlabel">NOTE</label>
+    <textarea id="detailNote" class="crewin" rows="3" placeholder="3lb largemouth on a wacky worm 🐍"></textarea>
+    <button class="go" id="detailSave" style="background:#5fd47e">SAVE CATCH LOG</button>
+    <button class="leave-crew" id="detailClear" style="width:100%;margin-top:10px">CLEAR LOG</button>
+  </div>
+</div>
+
+<!-- ===== FIRST-TIME STATE PICKER ===== -->
+<div class="overlay" id="stateOverlay">
+  <div class="modal" style="max-width:360px">
+    <div class="mname" style="color:#ffd76a">🗺️ WHERE DO YOU FISH?</div>
+    <div class="mhab">Pick your home state — it sets which fish show up on your list.<br>You can change it anytime in Settings.</div>
+    <button class="go state-pick" data-st="NC">🌲 NORTH CAROLINA</button>
+    <button class="go state-pick" data-st="SC" style="background:#3da5e8;margin-top:10px">🌴 SOUTH CAROLINA</button>
+  </div>
+</div>
+
+<!-- ===== SETTINGS ===== -->
+<div class="overlay" id="settingsOverlay">
+  <div class="modal" style="max-width:360px">
+    <button class="close" id="settingsClose">X</button>
+    <div class="mname" style="color:#ffd76a">⚙️ SETTINGS</div>
+    <div class="mhab">Your home state controls which fish appear on your checklist.</div>
+    <div class="settings-row">
+      <span>🗺️ HOME STATE</span>
+      <select id="stateSelect">
+        <option value="NC">North Carolina</option>
+        <option value="SC">South Carolina</option>
+      </select>
+    </div>
+    <div class="card-log" id="settingsNote" style="text-align:center;color:var(--dim);margin-top:14px"></div>
+  </div>
+</div>
+
+<button id="toTop" title="Back to top">▲</button>
+<div id="toast"></div>
+
+<div id="sync">☁ CONNECTING…</div>
+
+<script>
+/* accent color for the logged-in angler's UI */
+const MY_COLOR = '#3da5e8';
+
+/* ============ NC FRESHWATER SPECIES ============ */
+/* shape: bass | panfish | catfish | trout | long | perch | carp | shark */
+const SPECIES = [
+ /* --- black bass & temperate bass --- */
+ {id:'largemouth', name:'Largemouth Bass',  shape:'bass',    hab:'Lakes & ponds statewide',        back:'#2d4f1e', body:'#5d8a3c', belly:'#cfe0ae', fin:'#3c6428', pattern:'lateral', pat:'#1f3315',
+  lures:['Texas-rigged plastic worm','Spinnerbait','Topwater frog at dawn','Wacky-rig Senko']},
+ {id:'smallmouth', name:'Smallmouth Bass',  shape:'bass',    hab:'Clear mountain rivers',          back:'#4a3b1f', body:'#8a6d3b', belly:'#d9c89a', fin:'#6b5429', pattern:'bars',    pat:'#54401d',
+  lures:['Ned rig','Tube jig (crawfish colors)','Small crankbait','Topwater popper']},
+ {id:'alabama',    name:'Alabama Bass',     shape:'bass',    hab:'Lake Norman & piedmont lakes',   back:'#3a5226', body:'#7a9a52', belly:'#dde6c2', fin:'#4e6a32', pattern:'lateral', pat:'#26380f', spots:'#46602a',
+  lures:['Underspin + swimbait','Drop shot','Jerkbait in winter']},
+ {id:'striper',    name:'Striped Bass',     shape:'bass',    hab:'Roanoke R. & big reservoirs',    back:'#56646e', body:'#b9c4cc', belly:'#eef2f4', fin:'#7a8893', pattern:'stripes', pat:'#4a545c',
+  lures:['Live shad','White bucktail jig','Big topwater walker','Trolled umbrella rig']},
+ {id:'hybrid',     name:'Hybrid Striped Bass',shape:'perch', hab:'Stocked reservoirs ("Bodie")',   back:'#525e68', body:'#bcc6cc', belly:'#eef1f3', fin:'#7e8a93', pattern:'stripes', pat:'#48525a',
+  lures:['Cut shad','Rattletrap','White bucktail under birds']},
+ {id:'whitebass',  name:'White Bass',       shape:'perch',   hab:'Reservoirs & river runs',        back:'#5d6a74', body:'#c4ccd2', belly:'#f0f3f5', fin:'#8c98a1', pattern:'stripes', pat:'#7e8a93',
+  lures:['Small inline spinner','Jigging spoon','Curly-tail grub']},
+ {id:'whiteperch', name:'White Perch',      shape:'perch',   hab:'Coastal rivers & lakes',         back:'#4f5a52', body:'#b8c2bc', belly:'#e9eee9', fin:'#7e8a82', pattern:'none',    pat:'#000',
+  lures:['Bottom rig + worms','Small jig','Grass shrimp']},
+ {id:'yellowperch',name:'Yellow Perch',     shape:'perch',   hab:'Slow rivers & millponds',        back:'#3d5226', body:'#d4ad42', belly:'#f0e3b0', fin:'#d97a3a', pattern:'bars',    pat:'#3d5226',
+  lures:['Minnow under a float','Tiny jig tipped w/ worm','Small spinner']},
+ {id:'walleye',    name:'Walleye',          shape:'bass',    hab:'Mountain lakes (Fontana!)',      back:'#4d4a26', body:'#b08d3f', belly:'#e6d9a8', fin:'#6e6230', pattern:'blotch',  pat:'#6e6228',
+  lures:['Nightcrawler harness','Jig + minnow','Jerkbait after dark']},
+ /* --- sunfish & crappie --- */
+ {id:'bluegill',   name:'Bluegill',         shape:'panfish', hab:'Every pond in NC, basically',    back:'#2e4a38', body:'#5b7fa6', belly:'#e08a2e', fin:'#3e5a80', pattern:'bars',    pat:'#42608a', ear:'#10181f',
+  lures:['Crickets','Red worms under a bobber','Tiny beetle-spin']},
+ {id:'redear',     name:'Redear Sunfish',   shape:'panfish', hab:'Lakes & ponds ("shellcracker")', back:'#43522c', body:'#9aa65c', belly:'#e6dca8', fin:'#6e7a3c', pattern:'spots',   pat:'#5a662e', ear:'#e8463a',
+  lures:['Red wigglers on the bottom','Crickets','Tiny jig crawled slow']},
+ {id:'pumpkinseed',name:'Pumpkinseed',      shape:'panfish', hab:'Ponds & slow creeks',            back:'#3e5a30', body:'#c98a3a', belly:'#e8b85a', fin:'#8a6428', pattern:'spots',   pat:'#3a6a7a', ear:'#e8463a',
+  lures:['Worms under a bobber','Micro jigs','Crickets']},
+ {id:'redbreast',  name:'Redbreast Sunfish',shape:'panfish', hab:'Rivers & streams statewide',     back:'#31504a', body:'#6a8a7a', belly:'#e0622e', fin:'#48685a', pattern:'none',    pat:'#000',    ear:'#10181f',
+  lures:['Worms','Small inline spinner','Crickets']},
+ {id:'rockbass',   name:'Rock Bass',        shape:'panfish', hab:'Mountain rivers, red eyes',      back:'#3e3a22', body:'#8a7e46', belly:'#d9d0a4', fin:'#5e5630', pattern:'spots',   pat:'#36301a', eye:'#d83a2e',
+  lures:['Small crawfish crankbait','Worms','Beetle-spin']},
+ {id:'roanokebass',name:'Roanoke Bass',     shape:'panfish', states:['NC'], hab:'Tar & Neuse basins (NC special)',back:'#46422a', body:'#968a52', belly:'#e2dab0', fin:'#6a6038', pattern:'spots',   pat:'#d8d0a8', eye:'#d83a2e',
+  lures:['Live crawfish','Small jigs','Inline spinner']},
+ {id:'warmouth',   name:'Warmouth',         shape:'panfish', hab:'Swampy ponds & backwaters',      back:'#42361e', body:'#7e6a3a', belly:'#d2c494', fin:'#5a4c28', pattern:'blotch',  pat:'#322814', ear:'#10181f',
+  lures:['Worms','Small spinnerbait','Crickets']},
+ {id:'greensunfish',name:'Green Sunfish',   shape:'panfish', hab:'Creeks & farm ponds',            back:'#2e4a32', body:'#5a7a4e', belly:'#d8c878', fin:'#46603a', pattern:'spots',   pat:'#6aa0c8', ear:'#10181f',
+  lures:['Literally anything','Worms','Tiny crankbaits']},
+ {id:'flier',      name:'Flier',            shape:'panfish', hab:'Coastal swamps & blackwater',    back:'#3a4a36', body:'#9aa882', belly:'#dde4ce', fin:'#6e7e5e', pattern:'spots',   pat:'#2e3826',
+  lures:['Worms under a float','Tiny jigs','Wet flies']},
+ {id:'blackcrappie',name:'Black Crappie',   shape:'panfish', hab:'Reservoirs, around brush piles', back:'#46523e', body:'#aab6a0', belly:'#e4e9de', fin:'#788468', pattern:'spots',   pat:'#2e3826',
+  lures:['Live minnow','1/16 oz jig','Fish dock lights at night']},
+ {id:'whitecrappie',name:'White Crappie',   shape:'panfish', hab:'Murkier lakes & rivers',         back:'#525c64', body:'#c0c8cc', belly:'#eef1f2', fin:'#8a949a', pattern:'bars',    pat:'#6a767e',
+  lures:['Minnows under a slip bobber','Trolled jigs','Curly-tail grub']},
+ /* --- catfish & bullheads --- */
+ {id:'channelcat', name:'Channel Catfish',  shape:'catfish', hab:'Rivers & lakes statewide',       back:'#414e58', body:'#76858e', belly:'#cfd6d9', fin:'#5a6870', pattern:'spots',   pat:'#2e3840',
+  lures:['Chicken liver','Cut bait','Stinkbait','Nightcrawlers']},
+ {id:'bluecat',    name:'Blue Catfish',     shape:'catfish', hab:'Big rivers — they get HUGE',     back:'#46586c', body:'#7c92a8', belly:'#d8e0e8', fin:'#5c7288', pattern:'none',    pat:'#000',
+  lures:['Fresh cut shad','Big chunks on the bottom','Heavy tackle, be ready']},
+ {id:'flathead',   name:'Flathead Catfish', shape:'catfish', hab:'Deep river holes, live bait',    back:'#5a4a22', body:'#8a7438', belly:'#d8c890', fin:'#6e5c2a', pattern:'blotch',  pat:'#4e3e1c',
+  lures:['LIVE bream or shad only','Big circle hooks','Patience after midnight']},
+ {id:'whitecat',   name:'White Catfish',    shape:'catfish', hab:'Coastal rivers & ponds',         back:'#5a6470', body:'#8a98a4', belly:'#dce2e6', fin:'#6a7682', pattern:'none',    pat:'#000',
+  lures:['Nightcrawlers','Cut bait','Shrimp']},
+ {id:'brownbull',  name:'Brown Bullhead',   shape:'catfish', hab:'Muddy ponds & slow water',       back:'#46381c', body:'#6e5a32', belly:'#c8b888', fin:'#564624', pattern:'blotch',  pat:'#3a2e14',
+  lures:['Nightcrawlers on the bottom','Chicken liver','Anything stinky']},
+ {id:'yellowbull', name:'Yellow Bullhead',  shape:'catfish', hab:'Creeks, ponds & ditches',        back:'#5e5224', body:'#9a8438', belly:'#e0d49a', fin:'#76642a', pattern:'none',    pat:'#000',
+  lures:['Worms','Cut bait','Dough bait']},
+ {id:'blackbull',  name:'Black Bullhead',   shape:'catfish', hab:'Sluggish muddy water',           back:'#26281e', body:'#3e4234', belly:'#a8ac94', fin:'#30342a', pattern:'none',    pat:'#000',
+  lures:['Worms after dark','Liver','Stinkbait']},
+ /* --- trout & salmon --- */
+ {id:'brooktrout', name:'Brook Trout',      shape:'trout',   hab:'High mtn streams (native!)',     back:'#26402e', body:'#3e6048', belly:'#d9763a', fin:'#c8542e', pattern:'spots',   pat:'#e8d9a0',
+  lures:['Size 0 inline spinner','Dry flies','Red worms (where legal)']},
+ {id:'rainbow',    name:'Rainbow Trout',    shape:'trout',   hab:'Stocked mountain streams',       back:'#46584e', body:'#b4bcc0', belly:'#e8eef0', fin:'#8a9498', pattern:'lateral', pat:'#d9707e', spots:'#3a4440',
+  lures:['PowerBait (stocked fish)','Inline spinner','Nymphs & dries']},
+ {id:'browntrout', name:'Brown Trout',      shape:'trout',   hab:'Mountain rivers, big & wary',    back:'#4e3e1e', body:'#a8884a', belly:'#e2d3a2', fin:'#7c6432', pattern:'spots',   pat:'#423012',
+  lures:['Streamers','Jerkbaits at night','Nymphs deep']},
+ {id:'kokanee',    name:'Kokanee Salmon',   shape:'trout',   hab:'Nantahala Lake ONLY',            back:'#3e5a44', body:'#cc4e36', belly:'#e8a08a', fin:'#a83e2a', pattern:'none',    pat:'#000',
+  lures:['Trolled spinner + corn','Dodger & hoochie rig','Go deep in summer']},
+ /* --- pike, gar & oddballs --- */
+ {id:'pickerel',   name:'Chain Pickerel',   shape:'long',    hab:'Swamps & coastal blackwater',    back:'#2e4a22', body:'#4f7a3a', belly:'#cdddaa', fin:'#3c6128', pattern:'chain',   pat:'#c2d494', snout:4,
+  lures:['Inline spinner','Weedless spoon','Live minnow (use a leader!)']},
+ {id:'musky',      name:'Muskellunge',      shape:'long',    hab:'French Broad R. (rare catch!)',  back:'#3e5246', body:'#7a9484', belly:'#dde6dd', fin:'#5a7464', pattern:'bars',    pat:'#46584c', snout:3,
+  lures:['Giant bucktail','Glide bait','Figure-8 at the boat','10,000 casts']},
+ {id:'gar',        name:'Longnose Gar',     shape:'long',    hab:'Slow rivers & backwaters',       back:'#46522e', body:'#6b7a4a', belly:'#cdd4ae', fin:'#525e34', pattern:'spots',   pat:'#333d1e', snout:7,
+  lures:['Rope lure (no hook needed!)','Live minnow','Cut bait']},
+ {id:'bowfin',     name:'Bowfin',           shape:'long',    hab:'Swamps ("blackfish"/mudfish)',   back:'#2c3a26', body:'#4a5e3e', belly:'#a8b48e', fin:'#3a4e2e', pattern:'blotch',  pat:'#222e1a', tailspot:true,
+  lures:['Anything that moves','Spinnerbait','Cut bait — hold on tight']},
+ {id:'carp',       name:'Common Carp',      shape:'carp',    hab:'Everywhere, fights like a truck',back:'#7a5e26', body:'#b8924a', belly:'#e8d8a8', fin:'#c2682e', pattern:'scales',  pat:'#94732f',
+  lures:['Sweet corn','Dough balls','Boilies on a hair rig']},
+ {id:'grasscarp',  name:'Grass Carp',       shape:'carp',    hab:'Stocked for weed control',       back:'#4e5e3a', body:'#8a9a6a', belly:'#d8e0c2', fin:'#6a7a4e', pattern:'scales',  pat:'#6e7e52',
+  lures:['Bread crust on top','Sweet corn','Cherry tomatoes (really)']},
+ {id:'drum',       name:'Freshwater Drum',  shape:'carp',    hab:'Yadkin–Pee Dee basin',           back:'#5a5e66', body:'#9aa0a8', belly:'#dde0e4', fin:'#787e86', pattern:'none',    pat:'#000',
+  lures:['Nightcrawlers on bottom','Crawfish imitations','Small jigs']},
+ {id:'amshad',     name:'American Shad',    shape:'perch',   hab:'Spring runs, coastal rivers',    back:'#4a5a66', body:'#b4c2cc', belly:'#eef2f5', fin:'#7e8e9a', pattern:'none',    pat:'#000', ear:'#2e3840',
+  lures:['Shad darts','Small gold spoons','Tandem dart rig']},
+ {id:'hickoryshad',name:'Hickory Shad',     shape:'perch',   hab:'Roanoke R. spring run',          back:'#525e56', body:'#bcc8c0', belly:'#f0f4f0', fin:'#84908a', pattern:'none',    pat:'#000', ear:'#2e3840',
+  lures:['Shad darts','Tiny spoons','Crappie jigs']},
+ /* --- BONUS --- */
+ {id:'shark',      name:'Shark?!',          shape:'shark',   cat:'bonus', hab:'Bull sharks DO enter NC rivers…', back:'#465664', body:'#7e8e9c', belly:'#e0e6ea', fin:'#5e6e7c', pattern:'none', pat:'#000', bigfin:true, gills:true,
+  lures:['Whole cut bait + steel leader','A bigger boat','Good luck explaining this one']},
+ {id:'octopus',    name:'Octopus',          custom:'octopus',cat:'bonus', hab:'0% chance in freshwater. Do it.', back:'#8a3a28', body:'#c2563a', belly:'#e8a07a', fin:'#a8442e', pattern:'none', pat:'#000',
+  lures:['Crab on a string','Something shiny','Move to the coast first']},
+ {id:'piranha',    name:'Piranha',          shape:'panfish', cat:'bonus', hab:'Somebody dumped an aquarium',    back:'#4e5e68', body:'#9aa8b0', belly:'#d84a3a', fin:'#6e7e88', pattern:'none', pat:'#000', eye:'#d83a2e', teeth:true,
+  lures:['Raw meat','NOT your fingers','Call the wildlife commission']},
+ {id:'nessie',     name:'The Lake Monster', custom:'nessie', cat:'bonus', hab:'Lake Norman after midnight',     back:'#2e7a4a', body:'#4ec46a', belly:'#a8e8b8', fin:'#3a9a56', pattern:'none', pat:'#000',
+  lures:['Sonar + patience','An entire ham','You just have to believe']},
+];
+
+const SHAPES = {
+  bass:    {rx:11, ry:5, cx:20},
+  panfish: {rx:8,  ry:7, cx:19},
+  catfish: {rx:12, ry:5, cx:19, whiskers:true},
+  trout:   {rx:11, ry:4, cx:20},
+  long:    {rx:12, ry:3, cx:18},
+  perch:   {rx:10, ry:5, cx:20},
+  carp:    {rx:11, ry:6, cx:20},
+  shark:   {rx:13, ry:4, cx:19},
+};
+
+/* deterministic pseudo-random so each fish's spots never change */
+function hash(x,y,seed){
+  let h = x*374761393 + y*668265263 + (seed+1)*982451653;
+  h = (h ^ (h>>13)) * 1274126177;
+  return ((h ^ (h>>16)) >>> 0) / 4294967295;
+}
+
+/* ============ PIXEL FISH RENDERER ============ */
+function drawFish(cv, s, seed){
+  const W=40, H=22;
+  cv.width=W; cv.height=H;
+  const ctx = cv.getContext('2d');
+  const px=(x,y,c)=>{ if(x<0||y<0||x>=W||y>=H) return; ctx.fillStyle=c; ctx.fillRect(x,y,1,1); };
+
+  if(s.custom==='octopus') return drawOctopus(px, s, seed);
+  if(s.custom==='nessie')  return drawNessie(px, s, seed);
+
+  const sh = SHAPES[s.shape];
+  const cx=sh.cx, cy=11, rx=sh.rx, ry=sh.ry;
+
+  /* tail */
+  const tailX = cx - rx;
+  for(let i=0;i<6;i++){
+    const x = tailX + 2 - i;
+    const spread = Math.max(1, i-1);
+    for(let y=cy-spread; y<=cy+spread; y++) px(x,y,s.fin);
+  }
+
+  /* body */
+  for(let x=0;x<W;x++){
+    for(let y=0;y<H;y++){
+      const dx=(x-cx)/rx, dy=(y-cy)/ry;
+      if(dx*dx+dy*dy > 1) continue;
+      let c = s.body;
+      if(dy < -0.45) c = s.back;
+      else if(dy > 0.5) c = s.belly;
+      const p = s.pattern;
+      if(p==='lateral' && y===cy) c = s.pat;
+      else if(p==='bars'   && ((x-cx+100)%4)===0 && dy<0.5) c = s.pat;
+      else if(p==='stripes'&& (y-cy)%2===0 && Math.abs(dy)<0.8) c = s.pat;
+      else if(p==='spots'  && dy>-0.75 && dy<0.45 && hash(x,y,seed)<0.18) c = s.pat;
+      else if(p==='blotch' && Math.abs(dy)<0.85 && hash(x>>1,y>>1,seed)<0.4) c = s.pat;
+      else if(p==='chain'  && Math.abs(dy)<0.7 && (x*2+y*3+seed)%7<2) c = s.pat;
+      else if(p==='scales' && dy>-0.7 && dy<0.55 && (x+y)%2===0) c = s.pat;
+      if(s.spots && dy>-0.8 && dy<0.2 && hash(x,y,seed+7)<0.14) c = s.spots;
+      px(x,y,c);
+    }
+  }
+
+  /* dorsal fin */
+  if(s.bigfin){
+    /* tall shark fin, slanted back */
+    const y0 = cy - ry;
+    for(let r=1;r<=4;r++){
+      for(let x=cx-3+r;x<=cx+1;x++) px(x, y0-r, s.fin);
+    }
+  } else {
+    for(let x=cx-5;x<=cx+2;x++){
+      const t = Math.max(0, 1-((x-cx)/rx)**2);
+      const yt = Math.round(cy - ry*Math.sqrt(t));
+      px(x, yt-1, s.fin);
+      if((x-cx)%2===0) px(x, yt-2, s.fin);
+    }
+  }
+  /* small bottom fin + pectoral */
+  for(let x=cx-2;x<=cx+1;x++){
+    const t = Math.max(0, 1-((x-cx)/rx)**2);
+    const yb = Math.round(cy + ry*Math.sqrt(t));
+    px(x, yb+1, s.fin);
+  }
+  px(cx+3, cy+1, s.fin); px(cx+4, cy+2, s.fin);
+
+  const nose = cx + rx;
+
+  /* long snout (gar / pickerel / musky) */
+  if(s.snout){
+    for(let i=0;i<s.snout;i++){
+      px(nose-1+i, cy,   s.body);
+      px(nose-1+i, cy+1, s.belly);
+    }
+    px(nose-1+s.snout, cy, s.back);
+  }
+
+  /* catfish whiskers */
+  if(SHAPES[s.shape].whiskers){
+    px(nose,   cy+2, '#1a2228'); px(nose+1, cy+3, '#1a2228'); px(nose+2, cy+4, '#1a2228');
+    px(nose-3, cy+4, '#1a2228'); px(nose-4, cy+5, '#1a2228');
+  }
+
+  /* gill slits (shark) */
+  if(s.gills){
+    px(cx+6, cy-1, '#3a4854'); px(cx+6, cy, '#3a4854'); px(cx+6, cy+1, '#3a4854');
+    px(cx+4, cy-1, '#3a4854'); px(cx+4, cy, '#3a4854'); px(cx+4, cy+1, '#3a4854');
+  }
+
+  /* sunfish ear flap / shad shoulder spot */
+  if(s.ear){
+    const gx = cx + Math.floor(rx*0.35);
+    px(gx, cy-1, '#10181f'); px(gx, cy, s.ear); px(gx, cy+1, s.ear);
+  }
+
+  /* bowfin tail eyespot */
+  if(s.tailspot){
+    px(tailX+3, cy-1, '#e8902e'); px(tailX+4, cy-1, '#10120a'); px(tailX+5, cy-1, '#10120a');
+  }
+
+  /* eye + mouth */
+  const ex = cx + rx - 4, ey = cy - Math.ceil(ry*0.4);
+  px(ex, ey, s.eye || '#f4f4f4'); px(ex+1, ey, '#10181f');
+  if(s.teeth){
+    px(nose-1, cy,   '#601818'); px(nose-2, cy+1, '#601818');
+    px(nose-1, cy+1, '#f4f4f4'); px(nose-2, cy+2, '#f4f4f4');
+  } else if(!s.snout && !SHAPES[s.shape].whiskers){
+    px(nose-1, cy+1, '#10181f');
+  }
+}
+
+function drawOctopus(px, s, seed){
+  const cx=20, cy=7;
+  /* head */
+  for(let x=0;x<40;x++) for(let y=0;y<22;y++){
+    const dx=(x-cx)/6.5, dy=(y-cy)/5;
+    if(dx*dx+dy*dy<=1){
+      px(x,y, dy<-0.4 ? s.back : s.body);
+    }
+  }
+  /* tentacles */
+  const legs=[13,15,17,19,21,23,25,27];
+  legs.forEach((lx,i)=>{
+    const len = 18 - (i%3);
+    for(let y=11;y<=len;y++){
+      const xo = lx + (((y+i)%4<2)?0:1);
+      px(xo, y, y%2===0 ? s.belly : s.body);
+    }
+    /* curl the tip */
+    px(lx + (i%2===0?-1:2), len, s.body);
+  });
+  /* eyes */
+  px(17,7,'#f4f4f4'); px(18,7,'#10181f');
+  px(22,7,'#f4f4f4'); px(23,7,'#10181f');
+}
+
+function drawNessie(px, s, seed){
+  /* two humps */
+  [10,19].forEach(hx=>{
+    for(let x=hx-5;x<=hx+5;x++){
+      const t = Math.max(0, 1-((x-hx)/5)**2);
+      const top = 17 - Math.round(4.5*Math.sqrt(t));
+      for(let y=top;y<=18;y++){
+        px(x,y, y<top+2 ? s.back : (y>16 ? s.belly : s.body));
+      }
+    }
+  });
+  /* neck */
+  for(let y=5;y<=15;y++){
+    px(28,y,s.body); px(29,y, y%3===0 ? s.back : s.body);
+  }
+  /* head */
+  for(let x=27;x<=33;x++) for(let y=3;y<=5;y++){
+    if((x===27||x===33)&&(y===3)) continue;
+    px(x,y,s.body);
+  }
+  px(31,4,'#10181f');           /* eye */
+  px(33,5,s.belly);             /* lil smile */
+  px(28,2,s.back); px(30,2,s.back); /* head bumps */
+  /* water line */
+  for(let x=0;x<40;x++) if(x%5<2) px(x,19,'#2e567e');
+}
+
+/* ============ STATE ============ */
+const REAL  = SPECIES.filter(s=>s.cat!=='bonus');
+const BONUS = SPECIES.filter(s=>s.cat==='bonus');
+let me = null;                              // { id, email, name } of the logged-in angler
+let state = { caught:{}, shame:{lures:0, rods:0} };
+let filter = localStorage.getItem('nc-fish-filter') || 'all';
+let sortMode = localStorage.getItem('nc-fish-sort') || 'default';
+let search = '';
+
+/* a caught entry is truthy: either `true` (legacy) or a details object.
+   these helpers read it safely either way. */
+function isCaught(map, id){ return !!(map && map[id]); }
+function detailsOf(map, id){ const v = map && map[id]; return (v && typeof v==='object') ? v : null; }
+
+/* ---- crew ---- */
+let crew = null;                            // { id, name, owner_id } or null
+let members = [];                           // [{ user_id, name, caught, shame, owner }]
+let viewingId = null;                       // whose list the grid is currently showing
+const CREW_COLORS = ['#3da5e8','#e85d4a','#4ec46a','#b06ae8','#e8a23d','#3dd6c4','#e85d9e','#9ad13d','#d6c43d'];
+
+/* read helpers — for ME we always use the live, editable `state` */
+function caughtFor(id){ return id===me.id ? state.caught : ((members.find(m=>m.user_id===id)||{}).caught || {}); }
+function shameFor(id){ return id===me.id ? state.shame : ((members.find(m=>m.user_id===id)||{}).shame || {lures:0,rods:0}); }
+function nameFor(id){ return id===me.id ? (me.name||'You') : ((members.find(m=>m.user_id===id)||{}).name || 'angler'); }
+function isViewingSelf(){ return viewingId === me.id; }
+
+function cacheKey(){ return 'nc-fish-' + (me ? me.id : 'anon'); }
+function save(){ try{ localStorage.setItem(cacheKey(), JSON.stringify(state)); }catch(e){} }
+
+/* ============ CLOUD SYNC (Supabase, private per-user) ============ */
+const syncEl = document.getElementById('sync');
+function setSync(kind){
+  syncEl.className = kind==='ok' ? 'ok' : (kind==='bad' ? 'bad' : '');
+  syncEl.textContent = kind==='ok'   ? '☁ SAVED TO CLOUD'
+                     : kind==='bad'  ? '⚠ OFFLINE — WILL RETRY'
+                     :                 '☁ SAVING…';
+}
+
+/* load THIS user's row — Row Level Security guarantees we only ever get our own */
+async function loadTracker(){
+  try{ Object.assign(state, JSON.parse(localStorage.getItem(cacheKey())||'{}')); }catch(e){}
+  if(!state.caught) state.caught = {};
+  if(!state.shame)  state.shame  = {lures:0, rods:0};
+  try{
+    const { data, error } = await sb
+      .from('trackers')
+      .select('caught, shame, display_name')
+      .eq('user_id', me.id)
+      .maybeSingle();
+    if(error) throw error;
+    if(data){
+      state.caught = data.caught || {};
+      state.shame  = data.shame  || {lures:0, rods:0};
+      if(data.display_name) me.name = data.display_name;
+    }
+    save();
+    setSync('ok');
+  }catch(e){ setSync('bad'); }
+}
+
+/* save THIS user's row (debounced); upsert so the first save creates the row */
+let saveTimer = null;
+function pushSave(){
+  save();
+  setSync('saving');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async ()=>{
+    try{
+      const { error } = await sb.from('trackers').upsert({
+        user_id: me.id,
+        display_name: me.name,
+        caught: state.caught,
+        shame: state.shame,
+      }, { onConflict: 'user_id' });
+      if(error) throw error;
+      setSync('ok');
+    }catch(e){ setSync('bad'); }
+  }, 400);
+}
+
+/* load my crew (if any) + every crew-mate's catch list. RLS lets me read the
+   trackers of anyone who shares a crew with me, and nothing else. */
+async function loadCrew(){
+  crew = null; members = [];
+  try{
+    const { data: mine } = await sb
+      .from('crew_members')
+      .select('crew_id, crews(id,name,owner_id)')
+      .eq('user_id', me.id)
+      .maybeSingle();
+    if(mine && mine.crews){
+      crew = mine.crews;
+      const { data: mem } = await sb.from('crew_members').select('user_id').eq('crew_id', crew.id);
+      const ids = (mem||[]).map(m=>m.user_id);
+      const { data: trs } = await sb.from('trackers')
+        .select('user_id, display_name, caught, shame').in('user_id', ids);
+      members = ids.map(id=>{
+        const tr = (trs||[]).find(t=>t.user_id===id) || {};
+        return { user_id:id, name: tr.display_name || 'angler',
+                 caught: tr.caught || {}, shame: tr.shame || {lures:0,rods:0},
+                 owner: id === crew.owner_id };
+      });
+    }
+  }catch(e){ /* offline → just show solo */ }
+  /* always make sure I'm in the list, pinned first */
+  if(!members.find(m=>m.user_id===me.id)){
+    members.unshift({ user_id:me.id, name:me.name, caught:state.caught, shame:state.shame, owner:false });
+  }
+  if(!members.find(m=>m.user_id===viewingId)) viewingId = me.id;
+}
+
+/* ---- home state (which fish show up) ---- */
+const ALL_STATES = ['NC','SC'];
+const STATE_NAMES = { NC:'North Carolina', SC:'South Carolina' };
+let homeState = 'NC';
+function inState(s){ return (s.states || ALL_STATES).includes(homeState); }
+function realList(){ return REAL.filter(inState); }
+function bonusList(){ return BONUS.filter(inState); }
+
+function memCount(id){ const c=caughtFor(id); return realList().filter(s=>isCaught(c,s.id)).length; }
+function memBonus(id){ const c=caughtFor(id); return bonusList().filter(s=>isCaught(c,s.id)).length; }
+function count(){ return memCount(me.id); }
+function bonusCount(){ return memBonus(me.id); }
+
+/* ============ RENDER ============ */
+function renderAnglers(){
+  const el = document.getElementById('anglers');
+  el.innerHTML = '';
+
+  /* me first, then friends */
+  const ordered = [me.id, ...members.map(m=>m.user_id).filter(id=>id!==me.id)];
+
+  ordered.forEach((id, idx)=>{
+    const n = memCount(id), bn = memBonus(id);
+    const mem = members.find(m=>m.user_id===id) || {};
+    const color = id===me.id ? MY_COLOR : CREW_COLORS[(idx) % CREW_COLORS.length];
+    const tab = document.createElement('button');
+    tab.className = 'angler-tab' + (id===viewingId ? ' active' : '');
+    tab.style.setProperty('--ac', color);
+    tab.style.minWidth = '200px';
+    tab.innerHTML =
+      `${mem.owner ? '<span class="crew-crown">👑</span>' : ''}
+       <span class="nm">${esc(nameFor(id).toUpperCase())}${id===me.id?'<span class="you">YOU</span>':''}</span>
+       <span class="ct">${n} / ${REAL.length} FISH ${bn?(' +'+bn+'⭐'):''}</span>
+       <span class="bar"><i style="width:${(n/REAL.length*100)}%"></i></span>
+       ${n===REAL.length ? '<span class="trophy">🏆</span>' : ''}`;
+    tab.onclick = ()=>{ viewingId = id; renderAll(); };
+    el.appendChild(tab);
+  });
+
+  /* invite button (room for you + 8 friends = 9 total) */
+  if(members.length < 9){
+    const inv = document.createElement('button');
+    inv.className = 'invite-tab';
+    inv.innerHTML = '➕<br>INVITE<br>FRIEND';
+    inv.onclick = openInvite;
+    el.appendChild(inv);
+  }
+
+  /* leave-crew button, only if I'm actually in a crew with others */
+  if(crew && members.length > 1){
+    const lv = document.createElement('button');
+    lv.className = 'leave-crew';
+    lv.innerHTML = '🚪<br>LEAVE<br>CREW';
+    lv.onclick = leaveCrew;
+    el.appendChild(lv);
+  }
+}
+
+function colorFor(id){
+  if(id===me.id) return MY_COLOR;
+  const ordered = [me.id, ...members.map(m=>m.user_id).filter(x=>x!==me.id)];
+  return CREW_COLORS[ordered.indexOf(id) % CREW_COLORS.length];
+}
+
+function makeCard(s, i){
+  const viewed = caughtFor(viewingId);
+  const got = isCaught(viewed, s.id);
+  if(filter==='caught' && !got) return null;
+  if(filter==='need' && got) return null;
+  if(search && !(s.name.toLowerCase().includes(search) || (s.hab||'').toLowerCase().includes(search))) return null;
+  const card = document.createElement('div');
+  card.className = 'fish-card' + (got?' caught':'') + (s.cat==='bonus'?' bonus':'');
+  card.style.setProperty('--ac', colorFor(viewingId));
+  const cv = document.createElement('canvas');
+  drawFish(cv, s, i);
+  card.appendChild(cv);
+  const nm = document.createElement('div'); nm.className='fname'; nm.textContent = s.name.toUpperCase();
+  const hb = document.createElement('div'); hb.className='hab'; hb.textContent = s.hab;
+  card.appendChild(nm); card.appendChild(hb);
+
+  /* show a tiny catch-log line when there are details (your own or a friend's) */
+  const det = detailsOf(viewed, s.id);
+  const log = document.createElement('div'); log.className='card-log';
+  if(det){
+    const bits = [];
+    if(det.date)  bits.push('📅 ' + det.date);
+    if(det.where) bits.push('📍 ' + det.where);
+    if(det.note)  bits.push('“' + det.note + '”');
+    log.textContent = bits.join('  ·  ');
+  }
+  card.appendChild(log);
+
+  const dots = document.createElement('div'); dots.className='dots';
+  const lb = document.createElement('button');
+  lb.className = 'lure-btn'; lb.textContent = 'LURES?';
+  lb.onclick = (e)=>{ e.stopPropagation(); showModal(s, i); };
+  dots.appendChild(lb);
+  /* a "LOG" button on your own caught fish to record date/place/note */
+  if(isViewingSelf() && got){
+    const gb = document.createElement('button');
+    gb.className = 'log-btn'; gb.textContent = det ? '✎ LOG' : '＋ LOG';
+    gb.onclick = (e)=>{ e.stopPropagation(); openDetail(s); };
+    dots.appendChild(gb);
+  }
+  card.appendChild(dots);
+
+  /* only your OWN list is editable; friends' lists are view-only */
+  if(isViewingSelf()){
+    card.onclick = ()=>{
+      if(state.caught[s.id]){ delete state.caught[s.id]; }
+      else {
+        state.caught[s.id] = true;
+        toast('🎣 Nice! ' + s.name + ' checked off.');
+        if(s.cat!=='bonus' && count() === realList().length) celebrate();
+      }
+      pushSave(); renderAll();
+    };
+  } else {
+    card.style.cursor = 'default';
+  }
+  return card;
+}
+
+function renderGrid(){
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+
+  /* banner when you're looking at a friend's catches */
+  const banner = document.getElementById('viewBanner');
+  if(isViewingSelf()){
+    banner.className = '';
+    banner.textContent = '';
+  } else {
+    banner.className = 'show';
+    banner.style.background = colorFor(viewingId);
+    banner.innerHTML = `👀 VIEWING ${esc(nameFor(viewingId).toUpperCase())}'S CATCHES (READ-ONLY) &nbsp;·&nbsp; TAP YOUR OWN NAME TO EDIT YOURS`;
+  }
+
+  /* keep each fish's original index (the art uses it as a seed), filter to the
+     current home state, then sort */
+  const viewed = caughtFor(viewingId);
+  const indexed = SPECIES.map((s,i)=>({ s, i })).filter(x => inState(x.s));
+  function sorter(a, b){
+    if(sortMode==='az')    return a.s.name.localeCompare(b.s.name);
+    if(sortMode==='caught')return (isCaught(viewed,b.s.id)-isCaught(viewed,a.s.id)) || a.s.name.localeCompare(b.s.name);
+    if(sortMode==='need')  return (isCaught(viewed,a.s.id)-isCaught(viewed,b.s.id)) || a.s.name.localeCompare(b.s.name);
+    return a.i - b.i;
+  }
+
+  let shown = 0;
+  function section(title, isBonus){
+    const items = indexed.filter(x => (x.s.cat==='bonus')===isBonus).sort(sorter);
+    const cards = items.map(x => makeCard(x.s, x.i)).filter(Boolean);
+    if(!cards.length) return;
+    const t = document.createElement('div');
+    t.className = 'section-title';
+    t.innerHTML = title;
+    grid.appendChild(t);
+    cards.forEach(c=>{ grid.appendChild(c); shown++; });
+  }
+
+  section(`🐟 THE ${homeState} ${realList().length} 🐟<small>EVERY FRESHWATER FISH WORTH CHASING IN ${STATE_NAMES[homeState].toUpperCase()}</small>`, false);
+  section(`⭐ BONUS CATCHES ⭐<small>IF YOU CATCH ONE OF THESE IN ${homeState} FRESHWATER, SCREENSHOT OR IT DIDN'T HAPPEN</small>`, true);
+
+  if(!shown){
+    const none = document.createElement('div');
+    none.className = 'section-title';
+    none.innerHTML = `🪣 NOTHING HERE<small>${search ? 'No fish match “'+esc(search)+'”.' : 'Nothing matches this filter yet.'}</small>`;
+    grid.appendChild(none);
+  }
+}
+
+function renderShame(){
+  const el = document.getElementById('shame');
+  el.innerHTML = '';
+  const sh = shameFor(viewingId);
+  const mine = isViewingSelf();
+  const btns = mine
+    ? k=>`<span><button data-k="${k}" data-d="-1">-</button><button data-k="${k}" data-d="1">+</button></span>`
+    : ()=>'';
+  const card = document.createElement('div');
+  card.className = 'shame-card';
+  card.innerHTML = `
+    <span class="nm" style="color:${colorFor(viewingId)}">${esc(nameFor(viewingId).toUpperCase())}</span>
+    <div class="stat"><span class="lbl">🪝 LURES<br>LOST</span>
+      <span class="val">${sh.lures||0}</span>${btns('lures')}</div>
+    <div class="stat"><span class="lbl">🎣 RODS<br>BROKE</span>
+      <span class="val">${sh.rods||0}</span>${btns('rods')}</div>`;
+  el.appendChild(card);
+  if(mine){
+    el.querySelectorAll('button').forEach(b=>{
+      b.onclick = ()=>{
+        sh[b.dataset.k] = Math.max(0, (sh[b.dataset.k]||0) + parseInt(b.dataset.d));
+        pushSave(); renderShame();
+      };
+    });
+  }
+}
+
+/* ============ LURE MODAL ============ */
+const overlay = document.getElementById('overlay');
+function showModal(s, i){
+  drawFish(document.getElementById('modalCanvas'), s, i);
+  document.getElementById('modalName').textContent = s.name.toUpperCase();
+  document.getElementById('modalHab').textContent = '📍 ' + s.hab;
+  const ul = document.getElementById('modalLures');
+  ul.innerHTML = '';
+  (s.lures||[]).forEach(l=>{
+    const li = document.createElement('li'); li.textContent = l; ul.appendChild(li);
+  });
+  overlay.classList.add('show');
+}
+document.getElementById('modalClose').onclick = ()=> overlay.classList.remove('show');
+overlay.onclick = (e)=>{ if(e.target===overlay) overlay.classList.remove('show'); };
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){
+  overlay.classList.remove('show'); detailOverlay.classList.remove('show');
+  mailOverlay.classList.remove('show'); friendsOverlay.classList.remove('show');
+  inviteOverlay.classList.remove('show');
+} });
+
+/* ============ CATCH DETAILS ============ */
+const detailOverlay = document.getElementById('detailOverlay');
+let detailFish = null;
+function openDetail(s){
+  detailFish = s;
+  const det = detailsOf(state.caught, s.id) || {};
+  document.getElementById('detailName').textContent = '🎣 ' + s.name.toUpperCase();
+  document.getElementById('detailDate').value  = det.date  || '';
+  document.getElementById('detailWhere').value = det.where || '';
+  document.getElementById('detailNote').value  = det.note  || '';
+  detailOverlay.classList.add('show');
+}
+document.getElementById('detailSave').onclick = ()=>{
+  if(!detailFish) return;
+  const date  = document.getElementById('detailDate').value;
+  const where = document.getElementById('detailWhere').value.trim().slice(0,120);
+  const note  = document.getElementById('detailNote').value.trim().slice(0,280);
+  if(date || where || note) state.caught[detailFish.id] = { date, where, note };
+  else state.caught[detailFish.id] = true;          // keep it caught, just no details
+  pushSave(); renderAll();
+  detailOverlay.classList.remove('show');
+  toast('📋 Catch log saved.');
+};
+document.getElementById('detailClear').onclick = ()=>{
+  if(!detailFish) return;
+  state.caught[detailFish.id] = true;               // stays caught, details wiped
+  pushSave(); renderAll();
+  detailOverlay.classList.remove('show');
+  toast('Catch log cleared.');
+};
+document.getElementById('detailClose').onclick = ()=> detailOverlay.classList.remove('show');
+detailOverlay.onclick = (e)=>{ if(e.target===detailOverlay) detailOverlay.classList.remove('show'); };
+
+/* ============ TOAST ============ */
+let toastTimer = null;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=> el.classList.remove('show'), 2600);
+}
+
+/* ============ CONFETTI (catch 'em all!) ============ */
+let lastCelebrate = 0;
+function celebrate(){
+  const now = Date.now();
+  if(now - lastCelebrate < 4000) return;   // don't spam
+  lastCelebrate = now;
+  toast('🏆 YOU CAUGHT ALL ' + realList().length + ' ' + homeState + ' FISH! LEGEND.');
+  const colors = ['#ffd76a','#4ec46a','#3da5e8','#e85d4a','#b06ae8','#3dd6c4'];
+  for(let i=0;i<90;i++){
+    const c = document.createElement('div');
+    c.className = 'confetti';
+    c.style.left = Math.random()*100 + 'vw';
+    c.style.background = colors[i%colors.length];
+    c.style.transform = 'rotate('+Math.random()*360+'deg)';
+    document.body.appendChild(c);
+    const dur = 2200 + Math.random()*1800, drift = (Math.random()*2-1)*120;
+    c.animate([
+      { transform:`translate(0,0) rotate(0deg)`, opacity:1 },
+      { transform:`translate(${drift}px, 105vh) rotate(${720+Math.random()*720}deg)`, opacity:1 }
+    ], { duration:dur, easing:'cubic-bezier(.3,.6,.6,1)' }).onfinish = ()=> c.remove();
+  }
+}
+
+/* ============ BACK TO TOP ============ */
+const toTop = document.getElementById('toTop');
+toTop.onclick = ()=> window.scrollTo({ top:0, behavior:'smooth' });
+window.addEventListener('scroll', ()=>{
+  toTop.classList.toggle('show', window.scrollY > 600);
+}, { passive:true });
+
+/* ============ SEARCH & SORT ============ */
+const searchIn = document.getElementById('searchIn');
+const sortIn   = document.getElementById('sortIn');
+sortIn.value = sortMode;
+searchIn.addEventListener('input', ()=>{ search = searchIn.value.trim().toLowerCase(); renderGrid(); });
+sortIn.addEventListener('change', ()=>{
+  sortMode = sortIn.value;
+  localStorage.setItem('nc-fish-sort', sortMode);
+  renderGrid();
+});
+
+/* ============ HOME STATE + SETTINGS ============ */
+const stateOverlay    = document.getElementById('stateOverlay');
+const settingsOverlay = document.getElementById('settingsOverlay');
+const stateSelect     = document.getElementById('stateSelect');
+function stateKey(){ return 'nc-fish-state-' + (me ? me.id : 'anon'); }
+function setHomeState(st, announce){
+  if(!STATE_NAMES[st]) st = 'NC';
+  homeState = st;
+  localStorage.setItem(stateKey(), st);
+  if(stateSelect) stateSelect.value = st;
+  const note = document.getElementById('settingsNote');
+  if(note) note.textContent = 'Showing ' + realList().length + ' freshwater fish for ' + STATE_NAMES[st] + '.';
+  if(appStarted) renderAll();
+  if(announce) toast('🗺️ Home state set to ' + STATE_NAMES[st] + '.');
+}
+/* first-time picker buttons */
+document.querySelectorAll('.state-pick').forEach(b=>{
+  b.onclick = ()=>{ setHomeState(b.dataset.st, true); stateOverlay.classList.remove('show'); };
+});
+/* settings */
+document.getElementById('settingsBtn').onclick = ()=>{
+  stateSelect.value = homeState;
+  document.getElementById('settingsNote').textContent =
+    'Showing ' + realList().length + ' freshwater fish for ' + STATE_NAMES[homeState] + '.';
+  settingsOverlay.classList.add('show');
+};
+document.getElementById('settingsClose').onclick = ()=> settingsOverlay.classList.remove('show');
+settingsOverlay.onclick = (e)=>{ if(e.target===settingsOverlay) settingsOverlay.classList.remove('show'); };
+stateSelect.onchange = ()=> setHomeState(stateSelect.value, true);
+
+/* ============ CREW: INVITE & LEAVE ============ */
+const inviteOverlay = document.getElementById('inviteOverlay');
+const inviteUser = document.getElementById('inviteUser');
+const inviteGo   = document.getElementById('inviteGo');
+const inviteMsg  = document.getElementById('inviteMsg');
+
+function openInvite(){
+  inviteUser.value = '';
+  inviteMsg.textContent = '';
+  inviteMsg.className = 'crew-msg';
+  inviteOverlay.classList.add('show');
+  setTimeout(()=>inviteUser.focus(), 50);
+}
+function closeInvite(){ inviteOverlay.classList.remove('show'); }
+
+async function doInvite(){
+  const name = inviteUser.value.trim();
+  if(!name){ inviteMsg.className='crew-msg err'; inviteMsg.textContent='Type a username first.'; return; }
+  inviteGo.disabled = true;
+  inviteMsg.className = 'crew-msg';
+  inviteMsg.textContent = 'Sending…';
+  try{
+    const { data, error } = await sb.rpc('invite_to_crew', { p_username: name });
+    if(error) throw error;
+    inviteMsg.className = 'crew-msg ok';
+    inviteMsg.textContent = '📨 Invite sent to ' + (data || name) + '! They\'ll see it in their mailbox.';
+    inviteUser.value = '';
+    await loadCrew();
+    renderAll();
+  }catch(err){
+    inviteMsg.className = 'crew-msg err';
+    inviteMsg.textContent = (err && err.message) ? err.message : 'Could not invite that angler.';
+  }finally{
+    inviteGo.disabled = false;
+  }
+}
+inviteGo.onclick = doInvite;
+inviteUser.addEventListener('keydown', e=>{ if(e.key==='Enter') doInvite(); });
+document.getElementById('inviteClose').onclick = closeInvite;
+inviteOverlay.onclick = (e)=>{ if(e.target===inviteOverlay) closeInvite(); };
+
+async function leaveCrew(){
+  if(!confirm("Leave this crew? You'll keep your own catches, but you won't see your crew-mates anymore.")) return;
+  try{
+    const { error } = await sb.rpc('leave_crew');
+    if(error) throw error;
+  }catch(e){ /* best effort */ }
+  viewingId = me.id;
+  await loadCrew();
+  await loadInvites();
+  renderAll();
+}
+
+/* ---- mailbox (pending invites) + friends list ---- */
+let invites = [];
+const mailOverlay    = document.getElementById('mailOverlay');
+const friendsOverlay = document.getElementById('friendsOverlay');
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>(
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function loadInvites(){
+  invites = [];
+  try{
+    const { data, error } = await sb.rpc('my_invites');
+    if(!error && Array.isArray(data)) invites = data;
+  }catch(e){ /* offline → no invites shown */ }
+  renderMailBadge();
+}
+function renderMailBadge(){
+  const b = document.getElementById('mailBadge');
+  if(invites.length){ b.textContent = invites.length; b.style.display = 'inline-block'; }
+  else { b.style.display = 'none'; }
+}
+
+function openMail(){ renderMailList(); mailOverlay.classList.add('show'); }
+function renderMailList(){
+  const el = document.getElementById('mailList');
+  if(!invites.length){
+    el.innerHTML = '<div class="crew-msg">No invites right now. 🎣</div>';
+    return;
+  }
+  el.innerHTML = '';
+  invites.forEach(inv=>{
+    const row = document.createElement('div');
+    row.className = 'invite-row';
+    const txt = document.createElement('div');
+    txt.className = 'ir-txt';
+    txt.innerHTML = '<b>'+esc(inv.inviter_name)+'</b> invited you to join <b>'+esc(inv.crew_name)+'</b>';
+    const btns = document.createElement('div');
+    btns.className = 'ir-btns';
+    const acc = document.createElement('button');
+    acc.className = 'ir-acc'; acc.textContent = 'ACCEPT';
+    acc.onclick = ()=>respondInvite(inv.invite_id, true, acc, dec);
+    const dec = document.createElement('button');
+    dec.className = 'ir-dec'; dec.textContent = 'DECLINE';
+    dec.onclick = ()=>respondInvite(inv.invite_id, false, acc, dec);
+    btns.append(acc, dec);
+    row.append(txt, btns);
+    el.append(row);
+  });
+}
+async function respondInvite(id, accept, accBtn, decBtn){
+  if(accBtn) accBtn.disabled = true;
+  if(decBtn) decBtn.disabled = true;
+  try{
+    const { error } = accept
+      ? await sb.rpc('accept_invite',  { p_invite: id })
+      : await sb.rpc('decline_invite', { p_invite: id });
+    if(error) throw error;
+  }catch(e){
+    alert((e && e.message) ? e.message : 'Could not respond to that invite.');
+    if(accBtn) accBtn.disabled = false;
+    if(decBtn) decBtn.disabled = false;
+    return;
+  }
+  viewingId = me.id;
+  await loadInvites();
+  await loadCrew();
+  renderMailList();
+  renderAll();
+  if(accept) mailOverlay.classList.remove('show');
+}
+
+function openFriends(){ renderFriendsList(); friendsOverlay.classList.add('show'); }
+function renderFriendsList(){
+  const sub = document.getElementById('friendsSub');
+  const el  = document.getElementById('friendsList');
+  const ids = [me.id, ...members.map(m=>m.user_id).filter(id=>id!==me.id)];
+  sub.textContent = crew
+    ? (members.length + ' anglers in your crew — tap a name on the tabs to view their catches.')
+    : 'You have no crew yet. Invite a friend to start one!';
+  el.innerHTML = '';
+  ids.forEach(id=>{
+    const mem = members.find(m=>m.user_id===id) || {};
+    const row = document.createElement('div');
+    row.className = 'friend-row';
+    const dot = document.createElement('span');
+    dot.className = 'fr-dot'; dot.style.background = colorFor(id);
+    const nm = document.createElement('span');
+    nm.className = 'fr-nm';
+    nm.textContent = nameFor(id) + (id===me.id ? ' (you)' : '') + (mem.owner ? ' 👑' : '');
+    const ct = document.createElement('span');
+    ct.className = 'fr-ct';
+    ct.textContent = memCount(id) + '/' + REAL.length;
+    row.append(dot, nm, ct);
+    row.style.cursor = 'pointer';
+    row.onclick = ()=>{ viewingId = id; renderAll(); friendsOverlay.classList.remove('show'); };
+    el.append(row);
+  });
+  document.getElementById('friendsLeaveBtn').style.display =
+    (crew && members.length > 1) ? 'block' : 'none';
+}
+
+document.getElementById('mailBtn').onclick    = openMail;
+document.getElementById('friendsBtn').onclick = openFriends;
+document.getElementById('mailClose').onclick    = ()=> mailOverlay.classList.remove('show');
+document.getElementById('friendsClose').onclick = ()=> friendsOverlay.classList.remove('show');
+mailOverlay.onclick    = (e)=>{ if(e.target===mailOverlay)    mailOverlay.classList.remove('show'); };
+friendsOverlay.onclick = (e)=>{ if(e.target===friendsOverlay) friendsOverlay.classList.remove('show'); };
+document.getElementById('friendsInviteBtn').onclick = ()=>{ friendsOverlay.classList.remove('show'); openInvite(); };
+document.getElementById('friendsLeaveBtn').onclick  = ()=>{ friendsOverlay.classList.remove('show'); leaveCrew(); };
+
+function renderStats(){
+  const el = document.getElementById('statsBar');
+  const viewed = caughtFor(viewingId);
+  const reals = realList();
+  const total = reals.length;
+  const done  = reals.filter(s=>isCaught(viewed, s.id)).length;
+  const pct   = total ? Math.round(done/total*100) : 0;
+  const bonus = bonusList().filter(s=>isCaught(viewed, s.id)).length;
+  const who   = isViewingSelf() ? 'YOU' : nameFor(viewingId).toUpperCase();
+  const stTag = `<span class="state-badge">${homeState}</span>`;
+
+  const groups = {};
+  reals.forEach(s=>{
+    const g = s.shape || 'other';
+    (groups[g] = groups[g] || {done:0,total:0}).total++;
+    if(isCaught(viewed, s.id)) groups[g].done++;
+  });
+  const cats = Object.keys(groups).sort().map(g=>{
+    const x = groups[g], cls = x.done===x.total ? ' stats-done' : '';
+    return `<span class="stats-cat${cls}">${g.toUpperCase()}: <b>${x.done}/${x.total}</b></span>`;
+  }).join('');
+
+  el.className = 'show';
+  el.innerHTML = `
+    <div class="stats-box" style="--ac:${colorFor(viewingId)}">
+      <div class="stats-top">
+        <span>🎯 ${who}: <b>${done}</b> / ${total} ${homeState} FISH${stTag}${bonus?` &nbsp;·&nbsp; ⭐ ${bonus} BONUS`:''}</span>
+        <span class="stats-pct${pct===100?' stats-done':''}">${pct}%${pct===100?' 🏆':''}</span>
+      </div>
+      <div class="stats-track"><i style="width:${pct}%"></i></div>
+      <div class="stats-cats">${cats}</div>
+    </div>`;
+}
+
+function renderAll(){ renderStats(); renderAnglers(); renderGrid(); renderShame(); }
+
+document.querySelectorAll('.toolbar button[data-f]').forEach(b=>{
+  /* restore the remembered filter on load */
+  b.classList.toggle('on', b.dataset.f === filter);
+  b.onclick = ()=>{
+    filter = b.dataset.f;
+    localStorage.setItem('nc-fish-filter', filter);
+    document.querySelectorAll('.toolbar button[data-f]').forEach(x=>x.classList.toggle('on', x===b));
+    renderGrid();
+  };
+});
+document.getElementById('resetBtn').onclick = ()=>{
+  if(confirm('Wipe your whole list? No take-backs.')){
+    state.caught = {}; pushSave(); renderAll();
+  }
+};
+
+/* ============ AUTH GATE (Supabase) ============ */
+let sb = null;            // the Supabase client, once configured
+let appStarted = false;   // make sure the tracker only boots once
+let authMode = 'login';   // 'login' or 'signup'
+
+const gate      = document.getElementById('authGate');
+const userBar   = document.getElementById('userBar');
+const authTitle = document.getElementById('authTitle');
+const authGo    = document.getElementById('authGo');
+const authSwitch= document.getElementById('authSwitch');
+const authMsg   = document.getElementById('authMsg');
+const emailIn   = document.getElementById('authEmail');
+const passIn    = document.getElementById('authPass');
+const userIn    = document.getElementById('authUser');
+const phoneIn   = document.getElementById('authPhone');
+const authBox   = document.getElementById('authBox');
+
+function setMsg(text, kind){ authMsg.textContent = text || ''; authMsg.className = 'auth-msg' + (kind?(' '+kind):''); }
+
+function showGate(){ gate.classList.add('show'); userBar.classList.remove('show'); document.getElementById('topRight').classList.remove('show'); }
+function hideGate(){ gate.classList.remove('show'); }
+
+/* boot the actual fish tracker — only after a user is logged in */
+async function startApp(user){
+  me = { id: user.id, email: user.email, name: (user.email||'angler').split('@')[0] };
+  viewingId = me.id;
+  document.getElementById('userEmail').textContent = '🎣 ' + (user.email || 'LOGGED IN');
+  userBar.classList.add('show');
+  document.getElementById('topRight').classList.add('show');
+  hideGate();
+  /* home state: remembered per account on this device; ask on first login */
+  const savedState = localStorage.getItem(stateKey());
+  homeState = savedState || 'NC';
+  if(stateSelect) stateSelect.value = homeState;
+  if(appStarted) return;
+  appStarted = true;
+  await loadTracker();
+  await loadCrew();
+  await loadInvites();
+  renderAll();
+  if(!savedState) stateOverlay.classList.add('show');   // first-time picker
+  document.addEventListener('visibilitychange', ()=>{
+    if(!document.hidden) loadTracker().then(loadCrew).then(loadInvites).then(renderAll);
+  });
+  // check the mailbox every 30s so new invites show up without a refresh
+  setInterval(()=>{ if(!document.hidden) loadInvites(); }, 30000);
+}
+
+/* flip between the Log In and Create Account views */
+function setAuthMode(mode){
+  authMode = mode;
+  if(mode === 'signup'){
+    authBox.classList.add('signup');
+    authTitle.innerHTML = '🎣 SIGN UP';
+    authGo.textContent = 'CREATE MY ACCOUNT';
+    authSwitch.textContent = 'Already have an account? Log in';
+    passIn.setAttribute('autocomplete','new-password');
+  } else {
+    authBox.classList.remove('signup');
+    authTitle.innerHTML = '🎣 LOG IN';
+    authGo.textContent = 'LOG IN';
+    authSwitch.textContent = 'New here? Create an account';
+    passIn.setAttribute('autocomplete','current-password');
+  }
+  setMsg('');
+}
+authSwitch.onclick = ()=> setAuthMode(authMode === 'login' ? 'signup' : 'login');
+
+/* handle the Log In / Create Account button */
+async function submitAuth(){
+  if(!sb){ setMsg('Setup not finished yet — see message below.', 'err'); return; }
+  const email = emailIn.value.trim();
+  const pass  = passIn.value;
+  if(!email || !pass){ setMsg('Enter your email and a password.', 'err'); return; }
+
+  authGo.disabled = true;
+  try{
+    if(authMode === 'signup'){
+      const username = userIn.value.trim();
+      const phone    = phoneIn.value.trim();
+      if(username.length < 3){ setMsg('Username must be at least 3 characters.', 'err'); return; }
+      if(pass.length < 8){ setMsg('Password must be at least 8 characters.', 'err'); return; }
+
+      // friendly "is this name taken?" check before we try to create the account
+      setMsg('Checking username…');
+      try{
+        const { data: free } = await sb.rpc('username_available', { name: username });
+        if(free === false){ setMsg('That username is taken — try another.', 'err'); return; }
+      }catch(e){ /* if the check isn't available, let the database have the final say */ }
+
+      setMsg('Creating your account…');
+      const { data, error } = await sb.auth.signUp({
+        email, password: pass,
+        options: { data: { username, phone } }   // saved into the profile on signup
+      });
+      if(error) throw error;
+      if(data.session){
+        startApp(data.user);                      // confirmation off → straight in
+      } else {
+        setMsg('Account made! Check your email to confirm, then log in.', 'ok');
+        setAuthMode('login');
+      }
+    } else {
+      setMsg('Logging in…');
+      const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+      if(error) throw error;
+      startApp(data.user);
+    }
+  }catch(err){
+    setMsg(err.message || 'Something went wrong. Try again.', 'err');
+  }finally{
+    authGo.disabled = false;
+  }
+}
+authGo.onclick = submitAuth;
+passIn.addEventListener('keydown', e=>{ if(e.key === 'Enter') submitAuth(); });
+
+document.getElementById('logoutBtn').onclick = async ()=>{
+  if(sb) await sb.auth.signOut();
+  location.reload();
+};
+
+/* fetch the public Supabase keys from our serverless endpoint, then wire things up */
+async function initAuth(){
+  showGate();
+  let cfg;
+  try{
+    const r = await fetch('/api/config', { cache:'no-store' });
+    cfg = await r.json();
+  }catch(e){ cfg = { ready:false }; }
+
+  if(!cfg.ready){
+    // Keys aren't connected yet — keep the login screen up with a friendly note.
+    authGo.disabled = true;
+    setMsg('⚙ Almost there: finish connecting Supabase (run the Vercel setup), then refresh this page.', 'err');
+    return;
+  }
+
+  sb = supabase.createClient(cfg.url, cfg.anonKey);
+  const { data: { session } } = await sb.auth.getSession();
+  if(session){
+    startApp(session.user);
+  }
+  // react to login/logout happening in another tab, token refresh, etc.
+  sb.auth.onAuthStateChange((_event, sess)=>{
+    if(sess && sess.user) startApp(sess.user);
+  });
+}
+
+initAuth();
+
+/* ============ ANIMATED PIXEL UNDERWATER BACKDROP ============ */
+/* Reuses the SAME pixel-fish renderer as the tracker, plus hand-drawn pixel
+   sand, rocks, swaying seaweed and rising bubbles — all on one low-res canvas
+   that's scaled up crisp, so every pixel matches the fish style.
+   Used for BOTH the login screen and the living site background. */
+function makeUnderwater(canvasId, shouldRun){
+  const cv = document.getElementById(canvasId);
+  if(!cv) return;
+  const ctx = cv.getContext('2d');
+
+  /* tiny fish sprites, drawn once with the real renderer */
+  const FISH_IDS = ['largemouth','bluegill','rainbow','channelcat','pickerel','blackcrappie','smallmouth'];
+  const sprites = FISH_IDS.map(id=>{
+    const s = SPECIES.find(f=>f.id===id);
+    const c = document.createElement('canvas');
+    if(s) drawFish(c, s, 3);
+    return c;
+  }).filter(c=>c.width);
+
+  const rnd = (a,b)=> a + Math.random()*(b-a);
+  let GW, GH, sandTop, PX=5, rocks=[], weeds=[], bubbles=[], fishes=[];
+
+  function newBubble(spread){
+    return { x:Math.round(rnd(2,GW-2)), y: spread ? rnd(0,GH) : GH+rnd(0,8),
+             r: Math.random()<0.72?1:2, sp:rnd(0.12,0.4), ph:rnd(0,6.28), wob:rnd(0.4,1.1) };
+  }
+
+  function build(){
+    const vw = window.innerWidth, vh = window.innerHeight;
+    PX = Math.max(3, Math.round(vw/230));          // CSS px per pixel-cell
+    GW = Math.ceil(vw/PX); GH = Math.ceil(vh/PX);
+    cv.width = GW; cv.height = GH;
+    ctx.imageSmoothingEnabled = false;             // keep fish crisp when drawn
+    sandTop = GH - Math.max(8, Math.round(GH*0.16));
+
+    rocks = [];
+    for(let i=0, n=Math.max(3,Math.round(GW/60)); i<n; i++){
+      const rw = Math.round(rnd(6,14));
+      rocks.push({ cx:Math.round(rnd(4,GW-4)), rw, rh:Math.round(rw*rnd(0.45,0.7)),
+                   col:['#3c4a56','#46545f','#566570','#33414c'][i%4] });
+    }
+    weeds = [];
+    const weedMax = Math.max(8, Math.min(40, sandTop-6));
+    for(let i=0, n=Math.max(4,Math.round(GW/24)); i<n; i++){
+      weeds.push({ x:Math.round(rnd(2,GW-2)), h:Math.round(rnd(8,weedMax)),
+                   phase:rnd(0,6.28), sway:rnd(1.2,2.8), w:Math.random()<0.5?1:2,
+                   col:['#2e5a32','#3e6e3e','#356b3a','#43824a'][i%4] });
+    }
+    bubbles = [];
+    for(let i=0, n=Math.max(14,Math.round(GW/8)); i<n; i++) bubbles.push(newBubble(true));
+
+    fishes = [];
+    const yMax = Math.max(14, sandTop-24);
+    for(let i=0, n=Math.min(7,Math.max(4,Math.round(GW/55))); i<n; i++){
+      const dir = Math.random()<0.5?1:-1;
+      fishes.push({ sp:sprites[i%sprites.length], dir, x:rnd(0,GW),
+                    y:Math.round(rnd(6,yMax)), vx:dir*rnd(0.12,0.30),
+                    bob:rnd(0,6.28), bobAmp:rnd(0.6,1.6), bobSpd:rnd(0.01,0.025) });
+    }
+  }
+
+  function px(x,y,c){ x=Math.round(x); y=Math.round(y);
+    if(x<0||y<0||x>=GW||y>=GH) return; ctx.fillStyle=c; ctx.fillRect(x,y,1,1); }
+
+  let t=0;
+  function frame(){
+    if(!shouldRun()){ requestAnimationFrame(frame); return; }
+    t++;
+    ctx.clearRect(0,0,GW,GH);
+
+    /* sand */
+    for(let x=0;x<GW;x++){
+      const top = sandTop + (hash(x,0,11)<0.5?0:1) - (hash(x,3,5)<0.25?1:0);
+      for(let y=top;y<GH;y++){
+        let c = '#caa863';
+        if(y>top+1) c = hash(x,y,9)<0.5 ? '#bb9a55' : '#b08f4d';
+        if(hash(x,y,4)<0.10) c = '#9c8042';
+        px(x,y,c);
+      }
+    }
+    /* rocks */
+    rocks.forEach(rk=>{
+      for(let x=-rk.rw;x<=rk.rw;x++){
+        const t2 = 1-(x/rk.rw)**2; if(t2<=0) continue;
+        const h = Math.round(rk.rh*Math.sqrt(t2));
+        for(let y=0;y<=h;y++){
+          let c = rk.col;
+          if(y>=h-1 || x < -rk.rw*0.4) c = '#26323b';
+          else if(y > h*0.55 && x > rk.rw*0.1) c = '#74818b';
+          px(rk.cx+x, sandTop-y, c);
+        }
+      }
+    });
+    /* seaweed (behind the fish) */
+    weeds.forEach(wd=>{
+      for(let i=0;i<wd.h;i++){
+        const frac = i/wd.h;
+        const off = Math.sin(t*0.03 + wd.phase + frac*2.2) * wd.sway * frac;
+        const gx = wd.x + Math.round(off), gy = sandTop-1-i;
+        const c = (i%2===0) ? wd.col : '#284e2a';
+        px(gx,gy,c); if(wd.w===2) px(gx+1,gy,c);
+      }
+    });
+    /* fish — same sprites as the tracker, flipped to face their direction */
+    fishes.forEach(f=>{
+      f.x += f.vx; const sw = f.sp.width;
+      if(f.vx>0 && f.x > GW+2) f.x = -sw-2;
+      if(f.vx<0 && f.x < -sw-2) f.x = GW+2;
+      const gy = f.y + Math.round(Math.sin(t*f.bobSpd + f.bob)*f.bobAmp);
+      const dx = Math.round(f.x);
+      if(f.dir>0){ ctx.drawImage(f.sp, dx, gy); }
+      else { ctx.save(); ctx.translate(dx+sw, gy); ctx.scale(-1,1);
+             ctx.drawImage(f.sp,0,0); ctx.restore(); }
+    });
+    /* bubbles (foreground) */
+    for(let i=0;i<bubbles.length;i++){
+      const b = bubbles[i]; b.y -= b.sp;
+      if(b.y < -2){ bubbles[i] = newBubble(false); continue; }
+      const gx = b.x + Math.round(Math.sin(t*0.04 + b.ph)*b.wob);
+      if(b.r===1){ px(gx,b.y,'#bfe6f5'); }
+      else { px(gx,b.y-1,'#cdeefb'); px(gx-1,b.y,'#bfe6f5');
+             px(gx+1,b.y,'#9fd2e8'); px(gx,b.y+1,'#9fd2e8'); }
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  build();
+  let rz; window.addEventListener('resize', ()=>{ clearTimeout(rz); rz=setTimeout(build,200); });
+  requestAnimationFrame(frame);
+}
+
+/* login screen scene (only animates while the gate is up) */
+makeUnderwater('authBg', ()=> gate.classList.contains('show'));
+/* living site backdrop (only animates while you're in the app) */
+makeUnderwater('siteBg', ()=> !gate.classList.contains('show'));
+</script>
+</body>
+</html>
