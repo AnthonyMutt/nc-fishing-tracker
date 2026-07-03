@@ -9,6 +9,12 @@ import { rateLimit } from '../lib/rate-limit.js';
 export default function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
+  // Allow the native (Capacitor) app, served from a capacitor://localhost origin,
+  // to read this. Only public values are returned, so a wildcard origin is safe.
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+
   // 60 requests/min per IP — config is fetched once on load, so this is generous.
   if (!rateLimit(req, res, { name: 'config', limit: 60, windowMs: 60_000 })) return;
 

@@ -2,5 +2,18 @@
   "name": "nc-fishing-tracker",
   "version": "1.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "build:app": "node scripts/build-www.mjs",
+    "sync": "npm run build:app && cap sync",
+    "open:android": "npm run sync && cap open android",
+    "open:ios": "npm run sync && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.4.1",
+    "@capacitor/app": "^8.1.0",
+    "@capacitor/cli": "^8.4.1",
+    "@capacitor/core": "^8.4.1",
+    "@capacitor/ios": "^8.4.1"
+  }
 }

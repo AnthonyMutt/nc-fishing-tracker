@@ -1611,7 +1611,10 @@ async function initAuth(){
   showGate();
   let cfg;
   try{
-    const r = await fetch('/api/config', { cache:'no-store' });
+    // On the web this is a relative call; inside the native (Capacitor) app there
+    // is no local server, so reach the live domain's serverless endpoint instead.
+    const API_BASE = window.Capacitor?.isNativePlatform?.() ? 'https://fihtracker.com' : '';
+    const r = await fetch(API_BASE + '/api/config', { cache:'no-store' });
     cfg = await r.json();
   }catch(e){ cfg = { ready:false }; }
 
